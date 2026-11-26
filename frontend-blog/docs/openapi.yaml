@@ -1,0 +1,1398 @@
+openapi: 3.1.0
+
+info:
+  title: API de Blog
+  version: 1.0.0
+  summary: Autenticação, posts, likes, replies, imagens e aviso por e-mail.
+  description: |
+    API REST de blog. As rotas JSON ficam sob `/api`. Imagens processadas são
+    servidas à parte, em `/uploads`.
+
+    ## Autenticação
+
+    Cadastro e login devolvem um token de sessão opaco de 64 caracteres
+    hexadecimais (`randomBytes(32)`). O cliente envia
+    `Authorization: Bearer <token>` nas rotas protegidas. Cada login gera um
+    token novo e invalida o anterior (um token por usuário).
+
+    Token ausente, malformado ou desconhecido responde **401**
+    `Missing or invalid token`. O header só é aceito no formato
+    `Bearer` seguido de 64 dígitos hexadecimais.
+
+    `GET /api/posts/:id` é público e **lê o token quando ele vem**:
+
+    - sem o header, a requisição é anônima e `likedByMe` é `false`;
+    - com token válido, `likedByMe` indica se aquele usuário curtiu o post;
+    - com o header presente, mas malformado ou inválido, a resposta é **401**
+      (não cai para anônimo).
+
+    A listagem `GET /api/posts` ignora o header.
+
+    ## Autorização
+
+    Qualquer usuário autenticado cria posts, curte e responde qualquer post
+    (inclusive o próprio). Só o dono edita, troca a imagem ou apaga o post.
+    Só o autor da reply a apaga — nem o dono do post pode.
+
+    ## Erros
+
+    Falhas das rotas `/api` usam o mesmo envelope:
+
+    ```json
+    { "error": { "code": "ERROR_CODE", "message": "...", "details": [] } }
+    ```
+
+    `details` só aparece na validação Zod (`path` com os segmentos unidos por
+    `.`, e `message`). JSON malformado responde **400** com
+    `Malformed JSON body`, sem `details`.
+
+    | HTTP | `code` | Quando |
+    |------|--------|--------|
+    | 400 | `VALIDATION_ERROR` | Body, params ou query inválidos |
+    | 401 | `UNAUTHORIZED` | Token ausente/inválido, ou credenciais de login |
+    | 403 | `FORBIDDEN` | Autenticado, sem permissão sobre o recurso |
+    | 404 | `NOT_FOUND` | Recurso inexistente |
+    | 409 | `CONFLICT` | E-mail já cadastrado |
+    | 500 | `INTERNAL_ERROR` | Falha inesperada (`Internal server error`) |
+
+    Rota inexistente (também um arquivo ausente em `/uploads`) responde **404**
+    `{ "error": { "code": "NOT_FOUND", "message": "Route not found" } }`.
+
+    ## Paginação e ids
+
+    `GET /api/posts` usa `page` (inteiro ≥ 1, padrão 1) e `limit` fixo de 10.
+    A ordem é `createdAt` decrescente, com `id` decrescente no desempate.
+    Página além da última responde **200** com `data: []` e `meta` coerente.
+
+    Ids de usuário, post e reply são inteiros positivos até **2147483647**.
+    Na URL o valor precisa casar `^[1-9]\d*$`: `0`, `01`, `1.5`, `0x10` e
+    `1e1` respondem **400**.
+
+    ## Datas, senha e autor
+
+    `createdAt` é ISO 8601 em UTC. A senha nunca volta na resposta (nem o hash).
+    O autor de um post ou de uma reply sai só como `{ id, name }`. O e-mail do
+    usuário aparece apenas para ele mesmo, em cadastro, login e `GET /api/me`.
+
+    ## Imagens
+
+    `PUT /api/posts/:id/image` e `PUT /api/me/avatar` recebem
+    `multipart/form-data` com **um** arquivo no campo `image` (JPEG, PNG ou
+    WebP, até 5 MB). A validação real decodifica os bytes; o `Content-Type` e
+    a extensão enviados pelo cliente não bastam.
+
+    O arquivo é rotacionado conforme o EXIF, regravado como WebP sem metadados
+    e salvo com nome UUID gerado no servidor:
+
+    - imagem do post: cabe em 1280×720 px, proporção mantida, sem ampliar;
+    - avatar: exatamente 200×200 px, recorte central; imagens menores são ampliadas.
+
+    A resposta traz `imageUrl` ou `avatarUrl` (`/uploads/posts/<uuid>.webp`,
+    `/uploads/avatars/<uuid>.webp`) ou `null`. Enviar de novo substitui a
+    anterior e apaga o arquivo antigo. Apagar o post também apaga a imagem dele.
+
+    Erros de upload, todos **400** `VALIDATION_ERROR`, sem `details`:
+
+    | Situação | `message` |
+    |----------|-----------|
+    | Campo `image` ausente | `Image is required` |
+    | Campo diferente de `image`, ou mais de um arquivo | `Unexpected file field` |
+    | Maior que 5 MB | `File too large` |
+    | Não é JPEG, PNG ou WebP decodificável | `Invalid image` |
+    | Multipart malformado ou com partes demais | `Invalid multipart body` |
+
+    Em `PUT /api/posts/:id/image` a ordem das checagens é: autenticação (401),
+    limites do upload (400), `id` e presença do arquivo (400), existência do
+    post (404), posse (403) e só então a decodificação (400 `Invalid image`).
+    Falha na requisição não deixa arquivo gravado.
+
+    ## E-mail de nova reply
+
+    `POST /api/posts/:id/replies` avisa o autor do post por e-mail, exceto
+    quando ele mesmo responde o próprio post. Assunto e corpo são em inglês
+    (título do post, nome de quem respondeu e o texto da reply). Falha no
+    envio não muda a resposta: a reply já foi criada e o endpoint continua
+    **201**.
+
+servers:
+  - url: http://localhost:3333
+    description: Desenvolvimento local (porta padrão `PORT`)
+
+tags:
+  - name: Auth
+    description: Cadastro e login. Não exigem token.
+  - name: Posts
+    description: Listagem pública, consulta, criação, edição, exclusão e imagem.
+  - name: Likes
+    description: Curtir e descurtir. A contagem é pública; a ação exige token.
+  - name: Replies
+    description: Respostas planas ao post. Criar exige token; apagar, ser o autor.
+  - name: Me
+    description: Dados e avatar do usuário dono do token.
+  - name: Health
+    description: Disponibilidade da API e do Postgres.
+  - name: Uploads
+    description: Arquivos WebP gerados pela API, fora do prefixo `/api`.
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Estado da API e do banco
+      security: []
+      description: |
+        Executa `select 1`. Não usa o envelope de erro: banco indisponível
+        responde **503** com o mesmo formato do sucesso e `database: down`.
+      responses:
+        '200':
+          description: API e banco disponíveis.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                database: up
+                timestamp: '2026-08-07T21:00:00.000Z'
+        '503':
+          description: A API subiu, mas o banco não respondeu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: error
+                database: down
+                timestamp: '2026-08-07T21:00:00.000Z'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Cadastrar usuário
+      security: []
+      description: |
+        Cria o usuário, gera o token de sessão e já devolve a sessão.
+        `avatarUrl` é `null` (o avatar vai em `PUT /api/me/avatar`).
+        E-mail repetido, inclusive em cadastros simultâneos, responde **409**.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Maria
+              email: maria@example.com
+              password: secret123
+      responses:
+        '201':
+          description: Usuário criado e autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+              example:
+                token: 3f9c1a2b4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e1a0
+                user:
+                  id: 1
+                  name: Maria
+                  email: maria@example.com
+                  avatarUrl: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: E-mail já cadastrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: CONFLICT
+                  message: Email already registered
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Entrar
+      security: []
+      description: |
+        Confere e-mail e senha, gera um token novo e invalida o anterior.
+        E-mail inexistente e senha errada devolvem a mesma mensagem.
+        `avatarUrl` traz o avatar atual, ou `null`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: maria@example.com
+              password: secret123
+      responses:
+        '200':
+          description: Sessão nova.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+              example:
+                token: a0e1d6c5b4a391807f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a19c3
+                user:
+                  id: 1
+                  name: Maria
+                  email: maria@example.com
+                  avatarUrl: /uploads/avatars/0f8e2c1a-6b3d-4e5f-9a7b-1c2d3e4f5a6b.webp
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: E-mail inexistente ou senha incorreta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: UNAUTHORIZED
+                  message: Invalid email or password
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts:
+    get:
+      tags: [Posts]
+      operationId: listPosts
+      summary: Listar posts
+      security: []
+      description: |
+        Listagem pública paginada. Cada item é um `PostSummary`: traz
+        `imageUrl`, `likesCount` e `repliesCount`, e não traz `likedByMe` nem
+        a lista de replies. O header `Authorization` é ignorado.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Página de posts. `data` vazio quando a página não tem itens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostList'
+              example:
+                data:
+                  - id: 1
+                    title: Meu primeiro post
+                    content: Olá, mundo!
+                    imageUrl: /uploads/posts/7d1c9e4b-2a3f-4b8c-9d0e-5f6a7b8c9d0e.webp
+                    createdAt: '2026-08-07T21:00:00.000Z'
+                    author:
+                      id: 1
+                      name: Maria
+                    likesCount: 3
+                    repliesCount: 2
+                meta:
+                  page: 1
+                  limit: 10
+                  total: 42
+                  totalPages: 5
+        '400':
+          description: '`page` inválida.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid request data
+                  details:
+                    - path: page
+                      message: Page must be a positive integer
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      tags: [Posts]
+      operationId: createPost
+      summary: Criar post
+      description: |
+        O autor é o usuário do token. `createdAt` é definido na criação.
+        O post novo volta com `imageUrl: null` e contadores zerados.
+        Campos JSON desconhecidos são ignorados.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+            example:
+              title: Meu primeiro post
+              content: Olá, mundo!
+      responses:
+        '201':
+          description: Post criado (`PostSummary`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSummary'
+              example:
+                id: 1
+                title: Meu primeiro post
+                content: Olá, mundo!
+                imageUrl: null
+                createdAt: '2026-08-07T21:00:00.000Z'
+                author:
+                  id: 1
+                  name: Maria
+                likesCount: 0
+                repliesCount: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+
+    get:
+      tags: [Posts]
+      operationId: getPost
+      summary: Consultar post
+      description: |
+        Devolve um `PostDetail`: o `PostSummary` mais `likedByMe` e a lista
+        completa de replies, sem paginação, da mais antiga para a mais nova
+        (`createdAt` crescente, `id` crescente). `replies` é `[]` quando não
+        há respostas, e `repliesCount` é o tamanho dessa lista.
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Post encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostDetail'
+              example:
+                id: 1
+                title: Meu primeiro post
+                content: Olá, mundo!
+                imageUrl: null
+                createdAt: '2026-08-07T21:00:00.000Z'
+                author:
+                  id: 1
+                  name: Maria
+                likesCount: 3
+                repliesCount: 1
+                likedByMe: true
+                replies:
+                  - id: 10
+                    content: Ótimo post!
+                    createdAt: '2026-08-07T22:00:00.000Z'
+                    author:
+                      id: 2
+                      name: João
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          description: |
+            Header `Authorization` enviado, mas malformado ou com token
+            inválido. Sem o header, a rota segue anônima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: UNAUTHORIZED
+                  message: Missing or invalid token
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    put:
+      tags: [Posts]
+      operationId: updatePost
+      summary: Atualizar post
+      description: |
+        Atualização parcial do próprio post. Envie `title`, `content` ou os
+        dois. Objeto vazio e campos desconhecidos respondem **400**.
+        Os contadores da resposta refletem o estado atual do post.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePostRequest'
+            examples:
+              titleOnly:
+                summary: Só o título
+                value:
+                  title: Título novo
+              both:
+                summary: Título e conteúdo
+                value:
+                  title: Título novo
+                  content: Conteúdo novo
+      responses:
+        '200':
+          description: Post atualizado (`PostSummary`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSummary'
+              example:
+                id: 1
+                title: Título novo
+                content: Olá, mundo!
+                imageUrl: null
+                createdAt: '2026-08-07T21:00:00.000Z'
+                author:
+                  id: 1
+                  name: Maria
+                likesCount: 3
+                repliesCount: 2
+        '400':
+          description: '`id` inválido, body vazio, campo inválido ou campo extra.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                emptyBody:
+                  summary: Nenhum campo
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Invalid request data
+                      details:
+                        - path: ''
+                          message: At least one of title or content must be provided
+                extraField:
+                  summary: Campo desconhecido
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Invalid request data
+                      details:
+                        - path: ''
+                          message: 'Unrecognized key: "authorId"'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O post existe e pertence a outro usuário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: You can only update your own posts
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      tags: [Posts]
+      operationId: deletePost
+      summary: Apagar post
+      description: |
+        Hard delete do próprio post. Likes e replies saem em cascata, e a
+        imagem do post é removida do disco. Não há body.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Post apagado. Corpo vazio.
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O post existe e pertence a outro usuário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: You can only delete your own posts
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts/{id}/image:
+    put:
+      tags: [Posts]
+      operationId: updatePostImage
+      summary: Enviar ou trocar a imagem do post
+      description: |
+        Só o dono do post. Multipart com um arquivo no campo `image`.
+        A resposta é o `PostSummary` com o `imageUrl` novo. Regras de
+        formato, tamanho e a ordem das checagens estão na descrição da API.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageUpload'
+            encoding:
+              image:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '200':
+          description: Imagem gravada (`PostSummary`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSummary'
+              example:
+                id: 1
+                title: Meu primeiro post
+                content: Olá, mundo!
+                imageUrl: /uploads/posts/7d1c9e4b-2a3f-4b8c-9d0e-5f6a7b8c9d0e.webp
+                createdAt: '2026-08-07T21:00:00.000Z'
+                author:
+                  id: 1
+                  name: Maria
+                likesCount: 3
+                repliesCount: 2
+        '400':
+          $ref: '#/components/responses/ImageUploadError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O post existe e pertence a outro usuário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: You can only update your own posts
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts/{id}/likes:
+    post:
+      tags: [Likes]
+      operationId: likePost
+      summary: Curtir post
+      description: |
+        Idempotente: curtir de novo não é erro e não altera a contagem.
+        Qualquer usuário autenticado pode curtir, inclusive o autor do post.
+        Não há body.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: Contagem de likes depois da operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikesCount'
+              example:
+                likes: 4
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      tags: [Likes]
+      operationId: unlikePost
+      summary: Descurtir post
+      description: |
+        Idempotente: descurtir sem like prévio não é erro e não altera a
+        contagem. Não há body.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: Contagem de likes depois da operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikesCount'
+              example:
+                likes: 3
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts/{id}/replies:
+    post:
+      tags: [Replies]
+      operationId: createReply
+      summary: Responder post
+      description: |
+        Cria uma reply plana (sempre ao post, nunca a outra reply). O autor é
+        o usuário do token. Campos JSON desconhecidos respondem **400**.
+
+        Em seguida o autor do post recebe um e-mail, exceto quando quem
+        respondeu é ele mesmo. Falha nesse envio não muda o **201**.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReplyRequest'
+            example:
+              content: Ótimo post!
+      responses:
+        '201':
+          description: Reply criada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply'
+              example:
+                id: 10
+                content: Ótimo post!
+                createdAt: '2026-08-07T22:00:00.000Z'
+                author:
+                  id: 2
+                  name: João
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PostNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/posts/{id}/replies/{replyId}:
+    delete:
+      tags: [Replies]
+      operationId: deleteReply
+      summary: Apagar reply
+      description: |
+        Hard delete. A reply é buscada dentro do post da URL: inexistente ou
+        de outro post responde **404** `Reply not found`, antes da checagem
+        de posse. Só o autor da reply pode apagá-la. Não há body.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+        - $ref: '#/components/parameters/ReplyId'
+      responses:
+        '204':
+          description: Reply apagada. Corpo vazio.
+        '400':
+          description: '`id` ou `replyId` inválido.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid request data
+                  details:
+                    - path: replyId
+                      message: Reply id must be a positive integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: A reply existe nesse post e pertence a outro usuário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: You can only delete your own replies
+        '404':
+          description: Reply inexistente ou pertencente a outro post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: Reply not found
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/me:
+    get:
+      tags: [Me]
+      operationId: getMe
+      summary: Dados do usuário logado
+      description: |
+        Devolve o perfil de quem possui o token. Não inclui senha nem token.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Perfil do usuário autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+              example:
+                id: 1
+                name: Maria
+                email: maria@example.com
+                avatarUrl: null
+                createdAt: '2026-08-07T21:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/me/avatar:
+    put:
+      tags: [Me]
+      operationId: updateAvatar
+      summary: Enviar ou trocar o avatar
+      description: |
+        Multipart com um arquivo no campo `image`. A resposta é o perfil
+        `Me` com o `avatarUrl` novo. Formato, tamanho e mensagens de erro
+        estão na descrição da API.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageUpload'
+            encoding:
+              image:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '200':
+          description: Avatar gravado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+              example:
+                id: 1
+                name: Maria
+                email: maria@example.com
+                avatarUrl: /uploads/avatars/0f8e2c1a-6b3d-4e5f-9a7b-1c2d3e4f5a6b.webp
+                createdAt: '2026-08-07T21:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/ImageUploadError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /uploads/{folder}/{filename}:
+    get:
+      tags: [Uploads]
+      operationId: getUpload
+      summary: Baixar uma imagem
+      security: []
+      description: |
+        Arquivo estático correspondente a um `imageUrl` ou `avatarUrl`.
+        O nome é um UUID com extensão `.webp`, gerado no upload. Não há
+        listagem de diretório. A resposta inclui `X-Content-Type-Options: nosniff`.
+      parameters:
+        - name: folder
+          in: path
+          required: true
+          description: '`posts` para imagem de post, `avatars` para avatar.'
+          schema:
+            type: string
+            enum: [posts, avatars]
+            example: posts
+        - name: filename
+          in: path
+          required: true
+          description: Nome gerado no servidor, `<uuid>.webp`.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$'
+            example: 7d1c9e4b-2a3f-4b8c-9d0e-5f6a7b8c9d0e.webp
+      responses:
+        '200':
+          description: Imagem WebP.
+          headers:
+            X-Content-Type-Options:
+              description: Impede que o navegador reinterprete o arquivo.
+              schema:
+                type: string
+                enum: [nosniff]
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Arquivo inexistente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: Route not found
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: hex64
+      description: |
+        Token de sessão opaco, 64 caracteres hexadecimais minúsculos,
+        retornado por `POST /api/auth/register` e `POST /api/auth/login`.
+
+  parameters:
+    PostId:
+      name: id
+      in: path
+      required: true
+      description: |
+        Id do post. Inteiro de 1 a 2147483647, escrito na URL só com dígitos
+        decimais e sem zero à esquerda (`01`, `1.5`, `0x10` respondem 400).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        example: 1
+    ReplyId:
+      name: replyId
+      in: path
+      required: true
+      description: |
+        Id da reply, com as mesmas regras de `id`.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        example: 10
+    Page:
+      name: page
+      in: query
+      required: false
+      description: |
+        Página da listagem, começando em 1. Ausente equivale a 1.
+        Vale o mesmo formato dos ids (`^[1-9]\d*$`, até 2147483647).
+        Repetir o parâmetro (`?page=1&page=2`) responde 400.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        default: 1
+        example: 1
+
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [path, message]
+      properties:
+        path:
+          type: string
+          description: |
+            Caminho do campo (`email`, `title`, `id`). Vazio quando a falha
+            é do objeto inteiro (body vazio ou chave desconhecida).
+          examples: [email, '']
+        message:
+          type: string
+          examples:
+            - Invalid email address
+      description: Um item de `error.details` na validação Zod.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - CONFLICT
+                - INTERNAL_ERROR
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/ErrorDetail'
+      description: Envelope de todas as respostas de erro das rotas `/api`.
+
+    Health:
+      type: object
+      required: [status, database, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+          description: '`ok` com o banco no ar, `error` quando o `select 1` falha.'
+        database:
+          type: string
+          enum: [up, down]
+        timestamp:
+          type: string
+          format: date-time
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          $ref: '#/components/schemas/PersonName'
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          minLength: 6
+          description: |
+            Mínimo de 6 caracteres e no máximo 72 bytes UTF-8 (limite do
+            bcrypt). Acima disso a mensagem é `Password must be at most 72 bytes`.
+          example: secret123
+      description: Campos JSON desconhecidos são ignorados.
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          minLength: 6
+          description: Mínimo de 6 caracteres. Não há teto de 72 bytes no login.
+          example: secret123
+      description: Campos JSON desconhecidos são ignorados.
+
+    CreatePostRequest:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          $ref: '#/components/schemas/PostTitle'
+        content:
+          $ref: '#/components/schemas/PostContent'
+      description: Campos JSON desconhecidos são ignorados.
+
+    UpdatePostRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          $ref: '#/components/schemas/PostTitle'
+        content:
+          $ref: '#/components/schemas/PostContent'
+      description: |
+        Pelo menos um de `title` ou `content`. Qualquer outra chave responde
+        400 (`Unrecognized key: "..."`). Objeto vazio responde 400
+        (`At least one of title or content must be provided`).
+
+    CreateReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: |
+            Espaços nas pontas são removidos antes da contagem. De 1 a 1000
+            caracteres, o mesmo limite da coluna.
+          example: Ótimo post!
+      description: Qualquer chave além de `content` responde 400.
+
+    ImageUpload:
+      type: object
+      required: [image]
+      properties:
+        image:
+          type: string
+          format: binary
+          description: |
+            Um único arquivo JPEG, PNG ou WebP, até 5 MB. Outros campos de
+            arquivo respondem `Unexpected file field`.
+
+    Email:
+      type: string
+      format: email
+      maxLength: 255
+      description: |
+        Espaços nas pontas são removidos e o valor é gravado em minúsculas.
+        Depois disso precisa ser um e-mail de até 255 caracteres.
+      example: maria@example.com
+
+    PersonName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: Espaços nas pontas são removidos antes da contagem.
+      example: Maria
+
+    PostTitle:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Espaços nas pontas são removidos antes da contagem.
+      example: Meu primeiro post
+
+    PostContent:
+      type: string
+      minLength: 1
+      description: |
+        Espaços nas pontas são removidos. Não há tamanho máximo além do que
+        a coluna `text` do Postgres aceita.
+      example: Olá, mundo!
+
+    AuthSession:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: 'Token de sessão. Enviar como `Authorization: Bearer <token>`.'
+          example: 3f9c1a2b4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e1a0
+        user:
+          $ref: '#/components/schemas/AuthUser'
+
+    AuthUser:
+      type: object
+      required: [id, name, email, avatarUrl]
+      description: Usuário nas respostas de cadastro e login. Sem senha e sem token.
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/PersonName'
+        email:
+          $ref: '#/components/schemas/Email'
+        avatarUrl:
+          $ref: '#/components/schemas/AvatarUrl'
+
+    Me:
+      type: object
+      required: [id, name, email, avatarUrl, createdAt]
+      description: Perfil do próprio usuário (`GET /api/me` e `PUT /api/me/avatar`).
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/PersonName'
+        email:
+          $ref: '#/components/schemas/Email'
+        avatarUrl:
+          $ref: '#/components/schemas/AvatarUrl'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+
+    Author:
+      type: object
+      required: [id, name]
+      description: Autor de post ou reply. O e-mail não é exposto.
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/PersonName'
+
+    PostSummary:
+      type: object
+      required: [id, title, content, imageUrl, createdAt, author, likesCount, repliesCount]
+      description: |
+        Formato de `GET /api/posts`, `POST /api/posts`, `PUT /api/posts/:id` e
+        `PUT /api/posts/:id/image`.
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+          example: Meu primeiro post
+        content:
+          type: string
+          example: Olá, mundo!
+        imageUrl:
+          $ref: '#/components/schemas/PostImageUrl'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        author:
+          $ref: '#/components/schemas/Author'
+        likesCount:
+          $ref: '#/components/schemas/Count'
+        repliesCount:
+          $ref: '#/components/schemas/Count'
+
+    PostDetail:
+      allOf:
+        - $ref: '#/components/schemas/PostSummary'
+        - type: object
+          required: [likedByMe, replies]
+          properties:
+            likedByMe:
+              type: boolean
+              description: |
+                `true` quando o token enviado pertence a alguém que curtiu o
+                post. `false` para anônimo e para quem não curtiu.
+              example: false
+            replies:
+              type: array
+              description: |
+                Todas as replies do post, sem paginação, em
+                `createdAt` crescente e `id` crescente.
+              items:
+                $ref: '#/components/schemas/Reply'
+      description: Formato exclusivo de `GET /api/posts/:id`.
+
+    PostList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostSummary'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        limit:
+          type: integer
+          const: 10
+          description: Fixo em 10. Não é parâmetro da requisição.
+          example: 10
+        total:
+          type: integer
+          minimum: 0
+          description: Total de posts, não só os da página.
+          example: 42
+        totalPages:
+          type: integer
+          minimum: 0
+          description: '`ceil(total / limit)`. Zero quando não há posts.'
+          example: 5
+
+    Reply:
+      type: object
+      required: [id, content, createdAt, author]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        content:
+          type: string
+          example: Ótimo post!
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        author:
+          $ref: '#/components/schemas/Author'
+
+    LikesCount:
+      type: object
+      required: [likes]
+      properties:
+        likes:
+          type: integer
+          minimum: 0
+          description: Total de likes do post depois de curtir ou descurtir.
+          example: 4
+
+    Id:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+      example: 1
+
+    Count:
+      type: integer
+      minimum: 0
+      example: 0
+
+    Timestamp:
+      type: string
+      format: date-time
+      description: Instante em UTC, com milissegundos.
+      example: '2026-08-07T21:00:00.000Z'
+
+    PostImageUrl:
+      type: [string, 'null']
+      description: |
+        URL pública da imagem do post, ou `null` quando ele não tem imagem.
+      examples:
+        - /uploads/posts/7d1c9e4b-2a3f-4b8c-9d0e-5f6a7b8c9d0e.webp
+        - null
+
+    AvatarUrl:
+      type: [string, 'null']
+      description: URL pública do avatar, ou `null` quando o usuário não enviou um.
+      examples:
+        - /uploads/avatars/0f8e2c1a-6b3d-4e5f-9a7b-1c2d3e4f5a6b.webp
+        - null
+
+  responses:
+    BadRequest:
+      description: |
+        Body, params ou query inválidos (`Invalid request data` e `details`),
+        ou JSON malformado (`Malformed JSON body`, sem `details`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            validation:
+              summary: Campos inválidos
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid request data
+                  details:
+                    - path: email
+                      message: Invalid email address
+                    - path: password
+                      message: 'Too small: expected string to have >=6 characters'
+            malformedJson:
+              summary: JSON malformado
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Malformed JSON body
+    InvalidId:
+      description: '`id` (ou outro identificador da URL) fora do formato aceito.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Invalid request data
+              details:
+                - path: id
+                  message: Id must be a positive integer
+    ImageUploadError:
+      description: |
+        Upload inválido, ou `id` inválido no caso da imagem do post. As
+        mensagens de arquivo não trazem `details`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            required:
+              summary: Arquivo ausente
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Image is required
+            unexpectedField:
+              summary: Campo ou quantidade de arquivos
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Unexpected file field
+            tooLarge:
+              summary: Acima de 5 MB
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: File too large
+            invalidImage:
+              summary: Não é JPEG, PNG ou WebP
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid image
+            malformed:
+              summary: Multipart malformado
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Invalid multipart body
+    Unauthorized:
+      description: Token ausente, malformado ou inválido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Missing or invalid token
+    PostNotFound:
+      description: Não existe post com esse id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Post not found
+    InternalError:
+      description: Falha inesperada. A mensagem é genérica de propósito.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Internal server error
