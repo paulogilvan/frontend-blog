@@ -33,3 +33,25 @@ export type LikePostState = {
   likes?: number;
   liked?: boolean;
 };
+
+const replyContent = z
+  .string({ error: "Informe a resposta." })
+  .trim()
+  .min(1, { error: "Informe a resposta." })
+  .max(1000, { error: "A resposta deve ter no máximo 1000 caracteres." });
+
+export const replySchema = z.object({
+  content: replyContent,
+});
+
+export type ReplyField = "content";
+
+export type ReplyFormState = {
+  errors?: Partial<Record<ReplyField, string[]>>;
+  message?: string;
+  values?: Partial<Record<ReplyField, string>>;
+};
+
+export type DeleteReplyState = {
+  message?: string;
+};

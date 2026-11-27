@@ -2,10 +2,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DeletePostButton } from "@/components/delete-post-button";
+import { DeleteReplyButton } from "@/components/delete-reply-button";
 import { LikeButton } from "@/components/like-button";
+import { ReplyForm } from "@/components/reply-form";
 import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 import { parsePostId } from "@/libs/params";
+import { authHref } from "@/libs/paths";
 import { getSession, type Session } from "@/libs/session";
 
 export async function generateMetadata(
@@ -53,8 +56,9 @@ async function PostView({
 
   const image = assetUrl(post.imageUrl);
   const viewer = await loadViewer();
-  const owner =
-    viewer.status === "authenticated" && viewer.user.id === post.author.id;
+  const viewerId =
+    viewer.status === "authenticated" ? viewer.user.id : null;
+  const owner = viewerId !== null && viewerId === post.author.id;
 
   return (
     <article className="flex flex-col gap-6">
@@ -100,24 +104,46 @@ async function PostView({
           {countLabel(post.repliesCount, "resposta", "respostas")}
         </span>
       </div>
-      <section className="flex flex-col gap-4">
+      <section id="respostas" className="flex flex-col gap-4">
         <h2 className="text-xl font-semibold">Respostas</h2>
+        {viewerId === null ? (
+          <p className="text-base-content/70">
+            Para responder, você precisa estar{" "}
+            <Link
+              href={authHref("/login", `/posts/${post.id}`)}
+              className="link link-hover"
+            >
+              logado
+            </Link>
+            .
+          </p>
+        ) : null}
+        <ReplyForm postId={post.id} disabled={viewerId === null} />
         {post.replies.length === 0 ? (
           <p className="text-base-content/70">Nenhuma resposta ainda.</p>
         ) : (
           <ul className="list rounded-box bg-base-200">
             {post.replies.map((reply) => (
               <li key={reply.id} className="list-row">
-                <div>
-                  <p className="font-medium">{reply.author.name}</p>
-                  <time
-                    dateTime={reply.createdAt}
-                    className="text-sm text-base-content/60"
-                  >
-                    {formatDateTime(reply.createdAt)}
-                  </time>
+                <div className="col-span-full flex w-full items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{reply.author.name}</p>
+                    <time
+                      dateTime={reply.createdAt}
+                      className="text-sm text-base-content/60"
+                    >
+                      {formatDateTime(reply.createdAt)}
+                    </time>
+                  </div>
+                  {viewerId === reply.author.id ? (
+                    <DeleteReplyButton
+                      postId={post.id}
+                      replyId={reply.id}
+                      content={reply.content}
+                    />
+                  ) : null}
                 </div>
-                <p className="list-col-wrap whitespace-pre-wrap break-words">
+                <p className="list-col-wrap col-span-full whitespace-pre-wrap break-words">
                   {reply.content}
                 </p>
               </li>
