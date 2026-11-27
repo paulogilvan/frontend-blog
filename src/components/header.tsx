@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { logout } from "@/app/actions/logout";
-import { isLoggedIn } from "@/libs/session";
+import { DiscardStaleSession } from "@/components/discard-stale-session";
+import { dailyInitialsColor, givenName, nameInitials } from "@/libs/format";
+import { getSession } from "@/libs/session";
 
 export function Header() {
   return (
@@ -12,7 +14,7 @@ export function Header() {
             Blog Fullstack
           </Link>
         </div>
-        <div className="navbar-end w-auto flex-1 justify-end gap-2">
+        <div className="navbar-end w-auto flex-1 flex-wrap items-center justify-end gap-2">
           <Suspense fallback={<HeaderActionsFallback />}>
             <HeaderActions />
           </Suspense>
@@ -32,23 +34,56 @@ function HeaderActionsFallback() {
 }
 
 async function HeaderActions() {
-  const loggedIn = await isLoggedIn();
+  try {
+    const session = await getSession();
 
-  if (loggedIn) {
+    if (session.status === "authenticated") {
+      return <MemberLinks name={session.user.name} />;
+    }
+
     return (
       <>
-        <Link href="/posts/novo" className="btn">
-          Criar post
-        </Link>
-        <form action={logout}>
-          <button type="submit" className="btn">
-            Sair
-          </button>
-        </form>
+        {session.status === "stale" ? <DiscardStaleSession /> : null}
+        <GuestLinks />
       </>
     );
+  } catch {
+    return <MemberLinks />;
   }
+}
 
+function MemberLinks({ name }: { name?: string }) {
+  return (
+    <>
+      <Link href="/posts/novo" className="btn">
+        Criar post
+      </Link>
+      <form action={logout}>
+        <button type="submit" className="btn">
+          Sair
+        </button>
+      </form>
+      {name ? <UserBadge name={name} /> : null}
+    </>
+  );
+}
+
+function UserBadge({ name }: { name: string }) {
+  return (
+    <div className="flex items-center gap-2 rounded-full bg-base-100 py-1 pr-3 pl-1 text-base-content">
+      <div className="avatar avatar-placeholder">
+        <div
+          className={`mask mask-circle h-8 w-8 text-sm font-semibold ${dailyInitialsColor()}`}
+        >
+          <span>{nameInitials(name)}</span>
+        </div>
+      </div>
+      <span className="text-sm font-medium">{givenName(name)}</span>
+    </div>
+  );
+}
+
+function GuestLinks() {
   return (
     <>
       <Link href="/login" className="btn">

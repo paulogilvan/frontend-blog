@@ -28,7 +28,7 @@ export function PostCard({
           <img
             src={image}
             alt=""
-            className="h-48 w-full rounded-box object-cover"
+            className="h-auto max-h-56 w-auto max-w-full self-center rounded-box object-contain"
           />
         ) : null}
         <p className="line-clamp-3 grow-0 whitespace-pre-line text-base-content/80">

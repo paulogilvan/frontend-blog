@@ -59,7 +59,11 @@ async function PostView({
         <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
       </p>
       {image ? (
-        <img src={image} alt="" className="max-h-96 max-w-full rounded-box" />
+        <img
+          src={image}
+          alt=""
+          className="h-auto max-h-96 w-auto max-w-full self-center rounded-box object-contain"
+        />
       ) : null}
       <div className="whitespace-pre-wrap break-words leading-relaxed">
         {post.content}
