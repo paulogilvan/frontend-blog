@@ -314,7 +314,10 @@ async function send<T>(config: RequestConfig, auth: AuthMode): Promise<T> {
       data: config.data,
       params: config.params,
       responseType: config.responseType,
-      validateStatus: config.validateStatus,
+      // `undefined` here replaces axios's default and accepts every status.
+      ...(config.validateStatus
+        ? { validateStatus: config.validateStatus }
+        : {}),
       headers: {
         ...config.headers,
         ...authorization,

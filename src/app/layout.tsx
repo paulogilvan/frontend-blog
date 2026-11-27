@@ -14,7 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Blog Fullstack",
+  title: {
+    default: "Blog Fullstack",
+    template: "%s · Blog Fullstack",
+  },
   description: "Blog Fullstack",
 };
 

@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
+import { countLabel, formatDateTime } from "@/libs/format";
+import { parsePostId } from "@/libs/params";
+
+export async function generateMetadata(
+  props: PageProps<"/posts/[id]">,
+): Promise<{ title: string }> {
+  try {
+    const post = await loadPost(props.params);
+    return { title: post?.title ?? "Post não encontrado" };
+  } catch {
+    return { title: "Post" };
+  }
+}
+
+export default function PostPage(props: PageProps<"/posts/[id]">) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href="/" className="btn w-fit">
+        Voltar
+      </Link>
+      <Suspense fallback={<PostSkeleton />}>
+        <PostView params={props.params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function PostView({
+  params,
+}: {
+  params: PageProps<"/posts/[id]">["params"];
+}) {
+  let post: PostDetail | null;
+
+  try {
+    post = await loadPost(params);
+  } catch {
+    return (
+      <div role="alert" className="alert alert-error">
+        <span>Não foi possível carregar o post.</span>
+      </div>
+    );
+  }
+
+  if (!post) notFound();
+
+  const image = assetUrl(post.imageUrl);
+
+  return (
+    <article className="flex flex-col gap-6">
+      <h1 className="text-3xl font-semibold">{post.title}</h1>
+      <p className="text-sm text-base-content/70">
+        {post.author.name}
+        <span aria-hidden="true"> · </span>
+        <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
+      </p>
+      {image ? (
+        <img src={image} alt="" className="max-h-96 max-w-full rounded-box" />
+      ) : null}
+      <div className="whitespace-pre-wrap break-words leading-relaxed">
+        {post.content}
+      </div>
+      <section className="flex flex-col gap-4">
+        <h2 className="text-xl font-semibold">Respostas</h2>
+        {post.replies.length === 0 ? (
+          <p className="text-base-content/70">Nenhuma resposta ainda.</p>
+        ) : (
+          <ul className="list rounded-box bg-base-200">
+            {post.replies.map((reply) => (
+              <li key={reply.id} className="list-row">
+                <div>
+                  <p className="font-medium">{reply.author.name}</p>
+                  <time
+                    dateTime={reply.createdAt}
+                    className="text-sm text-base-content/60"
+                  >
+                    {formatDateTime(reply.createdAt)}
+                  </time>
+                </div>
+                <p className="list-col-wrap whitespace-pre-wrap break-words">
+                  {reply.content}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <div className="flex flex-wrap gap-2">
+        <span className="badge badge-ghost">
+          {countLabel(post.likesCount, "curtida", "curtidas")}
+        </span>
+        <span className="badge badge-ghost">
+          {countLabel(post.repliesCount, "resposta", "respostas")}
+        </span>
+      </div>
+    </article>
+  );
+}
+
+async function loadPost(
+  params: PageProps<"/posts/[id]">["params"],
+): Promise<PostDetail | null> {
+  const { id } = await params;
+  const postId = parsePostId(id);
+  if (postId === null) return null;
+
+  try {
+    return await getPost(postId);
+  } catch (error) {
+    if (isApiError(error) && (error.status === 404 || error.status === 400)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+function PostSkeleton() {
+  return (
+    <div
+      className="flex flex-col gap-4"
+      aria-busy="true"
+      aria-label="Carregando post"
+    >
+      <div className="skeleton h-9 w-2/3" />
+      <div className="skeleton h-4 w-1/3" />
+      <div className="skeleton h-40 w-full" />
+      <div className="skeleton h-16 w-full" />
+    </div>
+  );
+}
