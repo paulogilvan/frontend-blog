@@ -6,6 +6,8 @@ import {
   createPost,
   deletePost,
   isApiError,
+  likePost,
+  unlikePost,
   updatePost,
   type ApiErrorDetail,
 } from "@/libs/api";
@@ -14,6 +16,7 @@ import { parsePostId } from "@/libs/params";
 import {
   postSchema,
   type DeletePostState,
+  type LikePostState,
   type PostField,
   type PostFormState,
 } from "@/libs/post-schema";
@@ -135,6 +138,40 @@ export async function deletePostAction(
   redirect("/");
 }
 
+export async function toggleLikeAction(
+  _state: LikePostState,
+  formData: FormData,
+): Promise<LikePostState> {
+  const postId = readPostId(formData);
+  const intent = readIntent(formData);
+  if (postId === null || intent === null) {
+    return { message: "Não foi possível atualizar a curtida." };
+  }
+
+  const next = `/posts/${postId}`;
+  let session;
+  try {
+    session = await getSession();
+  } catch {
+    return { message: "O serviço está indisponível. Tente de novo." };
+  }
+
+  redirectUnlessAuthenticated(session, next);
+
+  try {
+    const result =
+      intent === "like" ? await likePost(postId) : await unlikePost(postId);
+    revalidatePath("/");
+    revalidatePath(next);
+    return { likes: result.likes, liked: intent === "like" };
+  } catch (error) {
+    if (isApiError(error) && error.status === 401) {
+      redirect(authHref("/login", next));
+    }
+    return { message: likeErrorMessage(error) };
+  }
+}
+
 async function readSession(values: PostFormState["values"]): Promise<
   | { ok: true; session: Awaited<ReturnType<typeof getSession>> }
   | { ok: false; state: PostFormState }
@@ -167,6 +204,21 @@ function readPostId(formData: FormData): number | null {
 
 function textValue(value: FormDataEntryValue | null): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function readIntent(formData: FormData): "like" | "unlike" | null {
+  const intent = formData.get("intent");
+  if (intent === "like" || intent === "unlike") return intent;
+  return null;
+}
+
+function likeErrorMessage(error: unknown): string {
+  if (!isApiError(error)) return "Não foi possível atualizar a curtida.";
+  if (error.status === 404) return "Esse post não existe mais.";
+  if (error.status === 0 || error.status >= 500) {
+    return "O serviço está indisponível. Tente de novo.";
+  }
+  return "Não foi possível atualizar a curtida.";
 }
 
 function mapPostError(

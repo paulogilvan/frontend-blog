@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DeletePostButton } from "@/components/delete-post-button";
+import { LikeButton } from "@/components/like-button";
 import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 import { parsePostId } from "@/libs/params";
-import { getSession } from "@/libs/session";
+import { getSession, type Session } from "@/libs/session";
 
 export async function generateMetadata(
   props: PageProps<"/posts/[id]">,
@@ -51,7 +52,9 @@ async function PostView({
   if (!post) notFound();
 
   const image = assetUrl(post.imageUrl);
-  const owner = await ownsPost(post.author.id);
+  const viewer = await loadViewer();
+  const owner =
+    viewer.status === "authenticated" && viewer.user.id === post.author.id;
 
   return (
     <article className="flex flex-col gap-6">
@@ -81,6 +84,22 @@ async function PostView({
       <div className="whitespace-pre-wrap break-words leading-relaxed">
         {post.content}
       </div>
+      <div className="mt-8 flex flex-wrap items-center gap-2">
+        {viewer.status === "authenticated" ? (
+          <LikeButton
+            postId={post.id}
+            likesCount={post.likesCount}
+            likedByMe={post.likedByMe}
+          />
+        ) : (
+          <span className="badge badge-ghost">
+            {countLabel(post.likesCount, "curtida", "curtidas")}
+          </span>
+        )}
+        <span className="badge badge-ghost">
+          {countLabel(post.repliesCount, "resposta", "respostas")}
+        </span>
+      </div>
       <section className="flex flex-col gap-4">
         <h2 className="text-xl font-semibold">Respostas</h2>
         {post.replies.length === 0 ? (
@@ -106,24 +125,15 @@ async function PostView({
           </ul>
         )}
       </section>
-      <div className="flex flex-wrap gap-2">
-        <span className="badge badge-ghost">
-          {countLabel(post.likesCount, "curtida", "curtidas")}
-        </span>
-        <span className="badge badge-ghost">
-          {countLabel(post.repliesCount, "resposta", "respostas")}
-        </span>
-      </div>
     </article>
   );
 }
 
-async function ownsPost(authorId: number): Promise<boolean> {
+async function loadViewer(): Promise<Session> {
   try {
-    const session = await getSession();
-    return session.status === "authenticated" && session.user.id === authorId;
+    return await getSession();
   } catch {
-    return false;
+    return { status: "anonymous" };
   }
 }
 
