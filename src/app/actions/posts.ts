@@ -1,0 +1,233 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  createPost,
+  deletePost,
+  isApiError,
+  updatePost,
+  type ApiErrorDetail,
+} from "@/libs/api";
+import { authHref } from "@/libs/paths";
+import { parsePostId } from "@/libs/params";
+import {
+  postSchema,
+  type DeletePostState,
+  type PostField,
+  type PostFormState,
+} from "@/libs/post-schema";
+import { getSession, redirectUnlessAuthenticated } from "@/libs/session";
+
+const FIELDS = new Set<PostField>(["title", "content"]);
+
+export async function createPostAction(
+  _state: PostFormState,
+  formData: FormData,
+): Promise<PostFormState> {
+  const values = readValues(formData);
+  const parsed = postSchema.safeParse({
+    title: formData.get("title"),
+    content: formData.get("content"),
+  });
+
+  if (!parsed.success) {
+    return { errors: parsed.error.flatten().fieldErrors, values };
+  }
+
+  const loaded = await readSession(values);
+  if (!loaded.ok) return loaded.state;
+  redirectUnlessAuthenticated(loaded.session, "/posts/novo");
+
+  let postId: number;
+  try {
+    const post = await createPost(parsed.data);
+    postId = post.id;
+  } catch (error) {
+    const failure = mapPostError(error, "Não foi possível publicar o post.");
+    if (failure === "unauthenticated") {
+      redirect(authHref("/login", "/posts/novo"));
+    }
+    return { ...failure, values };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/posts/${postId}`);
+  redirect(`/posts/${postId}`);
+}
+
+export async function updatePostAction(
+  _state: PostFormState,
+  formData: FormData,
+): Promise<PostFormState> {
+  const values = readValues(formData);
+  const postId = readPostId(formData);
+  const parsed = postSchema.safeParse({
+    title: formData.get("title"),
+    content: formData.get("content"),
+  });
+
+  if (!parsed.success) {
+    return { errors: parsed.error.flatten().fieldErrors, values };
+  }
+
+  if (postId === null) {
+    return { message: "Não foi possível salvar o post.", values };
+  }
+
+  const next = `/posts/${postId}/editar`;
+  const loaded = await readSession(values);
+  if (!loaded.ok) return loaded.state;
+  redirectUnlessAuthenticated(loaded.session, next);
+
+  try {
+    await updatePost(postId, parsed.data);
+  } catch (error) {
+    const failure = mapPostError(
+      error,
+      "Você só pode editar os seus posts.",
+    );
+    if (failure === "unauthenticated") {
+      redirect(authHref("/login", next));
+    }
+    return { ...failure, values };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/posts/${postId}`);
+  redirect(`/posts/${postId}`);
+}
+
+export async function deletePostAction(
+  _state: DeletePostState,
+  formData: FormData,
+): Promise<DeletePostState> {
+  const postId = readPostId(formData);
+  if (postId === null) {
+    return { message: "Não foi possível apagar o post." };
+  }
+
+  const next = `/posts/${postId}`;
+  let session;
+  try {
+    session = await getSession();
+  } catch {
+    return { message: "O serviço está indisponível. Tente de novo." };
+  }
+
+  redirectUnlessAuthenticated(session, next);
+
+  try {
+    await deletePost(postId);
+  } catch (error) {
+    const failure = mapPostError(
+      error,
+      "Você só pode apagar os seus posts.",
+    );
+    if (failure === "unauthenticated") {
+      redirect(authHref("/login", next));
+    }
+    return { message: failure.message ?? "Não foi possível apagar o post." };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/posts/${postId}`);
+  redirect("/");
+}
+
+async function readSession(values: PostFormState["values"]): Promise<
+  | { ok: true; session: Awaited<ReturnType<typeof getSession>> }
+  | { ok: false; state: PostFormState }
+> {
+  try {
+    return { ok: true, session: await getSession() };
+  } catch {
+    return {
+      ok: false,
+      state: {
+        message: "O serviço está indisponível. Tente de novo.",
+        values,
+      },
+    };
+  }
+}
+
+function readValues(formData: FormData): PostFormState["values"] {
+  return {
+    title: textValue(formData.get("title")),
+    content: textValue(formData.get("content")),
+  };
+}
+
+function readPostId(formData: FormData): number | null {
+  const raw = formData.get("id");
+  if (typeof raw !== "string") return null;
+  return parsePostId(raw);
+}
+
+function textValue(value: FormDataEntryValue | null): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function mapPostError(
+  error: unknown,
+  denied: string,
+): PostFormState | "unauthenticated" {
+  if (!isApiError(error)) {
+    return { message: "Não foi possível concluir. Tente de novo." };
+  }
+
+  if (error.status === 401) return "unauthenticated";
+  if (error.status === 403) return { message: denied };
+  if (error.status === 404) return { message: "Esse post não existe mais." };
+
+  if (error.status === 400 && error.details && error.details.length > 0) {
+    const errors = fieldErrorsFromDetails(error.details);
+    if (hasFieldError(errors)) return { errors };
+    return { message: "Revise os dados e tente de novo." };
+  }
+
+  if (error.status === 0 || error.status >= 500) {
+    return { message: "O serviço está indisponível. Tente de novo." };
+  }
+
+  return { message: "Não foi possível concluir. Tente de novo." };
+}
+
+function fieldErrorsFromDetails(
+  details: ApiErrorDetail[],
+): Partial<Record<PostField, string[]>> {
+  const errors: Partial<Record<PostField, string[]>> = {};
+
+  for (const detail of details) {
+    if (!isPostField(detail.path)) continue;
+    const message = translateDetail(detail.path, detail.message);
+    errors[detail.path] = [...(errors[detail.path] ?? []), message];
+  }
+
+  return errors;
+}
+
+function isPostField(path: string): path is PostField {
+  return FIELDS.has(path as PostField);
+}
+
+function hasFieldError(
+  errors: Partial<Record<PostField, string[]>>,
+): boolean {
+  return Object.values(errors).some(
+    (messages) => messages && messages.length > 0,
+  );
+}
+
+function translateDetail(path: PostField, message: string): string {
+  if (message.startsWith("Too small")) {
+    return path === "title" ? "Informe o título." : "Informe o conteúdo.";
+  }
+
+  if (message.startsWith("Too big") && path === "title") {
+    return "O título deve ter no máximo 200 caracteres.";
+  }
+
+  return "Revise este campo.";
+}

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { DeletePostButton } from "@/components/delete-post-button";
 import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 import { parsePostId } from "@/libs/params";
+import { getSession } from "@/libs/session";
 
 export async function generateMetadata(
   props: PageProps<"/posts/[id]">,
@@ -49,10 +51,21 @@ async function PostView({
   if (!post) notFound();
 
   const image = assetUrl(post.imageUrl);
+  const owner = await ownsPost(post.author.id);
 
   return (
     <article className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold">{post.title}</h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <h1 className="text-3xl font-semibold">{post.title}</h1>
+        {owner ? (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link href={`/posts/${post.id}/editar`} className="btn">
+              Editar
+            </Link>
+            <DeletePostButton postId={post.id} title={post.title} />
+          </div>
+        ) : null}
+      </div>
       <p className="text-sm text-base-content/70">
         {post.author.name}
         <span aria-hidden="true"> · </span>
@@ -103,6 +116,15 @@ async function PostView({
       </div>
     </article>
   );
+}
+
+async function ownsPost(authorId: number): Promise<boolean> {
+  try {
+    const session = await getSession();
+    return session.status === "authenticated" && session.user.id === authorId;
+  } catch {
+    return false;
+  }
 }
 
 async function loadPost(

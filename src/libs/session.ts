@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMe, isApiError, SESSION_COOKIE, type Me } from "@/libs/api";
+import { authHref } from "@/libs/paths";
 
 const SESSION_TOKEN = /^[a-f0-9]{64}$/;
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
@@ -68,6 +69,15 @@ export const getSession = cache(async function getSession(): Promise<Session> {
     throw error;
   }
 });
+
+/** Sessão anônima ou inválida volta para o login, com o caminho de retorno. */
+export function redirectUnlessAuthenticated(
+  session: Session,
+  next: string,
+): asserts session is { status: "authenticated"; user: Me } {
+  if (session.status === "authenticated") return;
+  redirect(authHref("/login", next));
+}
 
 /** Quem já tem sessão válida não permanece em login ou cadastro. */
 export async function redirectIfAuthenticated(next: string): Promise<void> {

@@ -1,0 +1,156 @@
+"use client";
+
+import { useActionState } from "react";
+import { createPostAction, updatePostAction } from "@/app/actions/posts";
+import type { PostField, PostFormState } from "@/libs/post-schema";
+
+const initialState: PostFormState = {};
+
+export function PostForm({
+  mode,
+  postId,
+  title = "",
+  content = "",
+}: {
+  mode: "create" | "edit";
+  postId?: number;
+  title?: string;
+  content?: string;
+}) {
+  const submit = mode === "create" ? createPostAction : updatePostAction;
+  const [state, action, pending] = useActionState(submit, initialState);
+  const titleValue = state.values?.title ?? title;
+  const contentValue = state.values?.content ?? content;
+
+  return (
+    <form
+      action={action}
+      noValidate
+      aria-busy={pending}
+      className="card w-full bg-base-200"
+    >
+      <div className="card-body">
+        <h1 className="card-title text-2xl">
+          {mode === "create" ? "Novo post" : "Editar post"}
+        </h1>
+        {mode === "edit" ? (
+          <p className="text-sm text-base-content/70">
+            Atualize o título e o texto do post.
+          </p>
+        ) : null}
+        {state.message ? (
+          <div role="alert" className="alert alert-error">
+            <span>{state.message}</span>
+          </div>
+        ) : null}
+        {mode === "edit" && postId !== undefined ? (
+          <input type="hidden" name="id" value={postId} />
+        ) : null}
+        <fieldset className="fieldset">
+          <PostField
+            label="Título"
+            name="title"
+            value={titleValue}
+            errors={state.errors?.title}
+          />
+          <PostField
+            label="Conteúdo"
+            name="content"
+            value={contentValue}
+            errors={state.errors?.content}
+            multiline
+          />
+        </fieldset>
+        <button type="submit" className="btn w-full" disabled={pending}>
+          {pending ? (
+            <span className="loading loading-spinner" aria-hidden="true" />
+          ) : null}
+          {mode === "create" ? "Publicar" : "Salvar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function PostField({
+  label,
+  name,
+  value,
+  errors,
+  multiline = false,
+}: {
+  label: string;
+  name: PostField;
+  value: string;
+  errors?: string[];
+  multiline?: boolean;
+}) {
+  const errorId = `${name}-error`;
+  const invalid = Boolean(errors && errors.length > 0);
+  const describedBy = invalid ? errorId : undefined;
+
+  return (
+    <div className="flex flex-col">
+      <label className="label" htmlFor={name}>
+        {label}
+      </label>
+      {multiline ? (
+        <textarea
+          key={`${name}:${value}`}
+          id={name}
+          name={name}
+          rows={8}
+          defaultValue={value}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          className={
+            invalid
+              ? "textarea textarea-error min-h-40 w-full"
+              : "textarea min-h-40 w-full"
+          }
+        />
+      ) : (
+        <input
+          key={`${name}:${value}`}
+          id={name}
+          name={name}
+          type="text"
+          defaultValue={value}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          className={invalid ? "input input-error w-full" : "input w-full"}
+        />
+      )}
+      {invalid ? (
+        <div id={errorId}>
+          {errors?.map((message) => (
+            <p key={message} className="text-sm text-error">
+              {message}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function PostFormSkeleton() {
+  return (
+    <div
+      className="flex flex-col gap-6"
+      aria-busy="true"
+      aria-label="Carregando formulário"
+    >
+      <div className="skeleton h-10 w-24" />
+      <div className="card w-full bg-base-200">
+        <div className="card-body gap-3">
+          <div className="skeleton h-8 w-40" />
+          <div className="skeleton h-4 w-2/3" />
+          <div className="skeleton h-12 w-full" />
+          <div className="skeleton h-40 w-full" />
+          <div className="skeleton h-10 w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
