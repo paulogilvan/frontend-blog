@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Blog Fullstack
 
-## Getting Started
+Frontend do blog. Lista posts, mostra cada um com respostas e, para quem está logado, permite criar, editar, apagar, curtir e responder.
 
-First, run the development server:
+A interface fala com uma API separada. O contrato está em [`docs/openapi.yaml`](docs/openapi.yaml).
+
+## Requisitos
+
+- Node.js
+- A API rodando e acessível (no desenvolvimento, `http://localhost:3333`)
+
+## Configuração
 
 ```bash
+npm install
+cp .env.example .env
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+O `.env` tem uma variável, lida só no servidor:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+BACKEND_URL=http://localhost:3333
+```
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Comando | O que faz |
+|---------|-----------|
+| `npm run dev` | Sobe o app em desenvolvimento |
+| `npm run build` | Gera a build de produção |
+| `npm run start` | Serve a build |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Telas
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Caminho | Quem acessa | O que faz |
+|---------|-------------|-----------|
+| `/` | Todos | Lista os posts, com paginação em `?page=` |
+| `/posts/[id]` | Todos | Mostra o post, a imagem e as respostas |
+| `/posts/novo` | Logado | Publica um post com título e conteúdo |
+| `/posts/[id]/editar` | Dono do post | Edita título e conteúdo e envia a imagem |
+| `/login` | Visitante | Entra na conta |
+| `/cadastro` | Visitante | Cria a conta e entra |
 
-## Deploy on Vercel
+Na página do post, quem está logado curte e responde. O dono edita e apaga o post. O autor de uma resposta apaga a própria resposta. A imagem do post entra só na edição: JPEG, PNG ou WebP, até 5 MB. Enviar de novo substitui a anterior.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+O cabeçalho mostra **Login** e **Cadastro** para quem está de fora. Para quem entrou, mostra **Criar post**, **Sair** e o primeiro nome.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Sessão
+
+Cadastro e login gravam o token num cookie httpOnly chamado `token`. **Sair** apaga esse cookie. A API não tem logout.
+
+As chamadas HTTP ficam em `src/libs/api.ts` e só rodam no servidor. Imagens (`/uploads/...`) são pedidas direto na origem da API.
