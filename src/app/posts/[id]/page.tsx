@@ -124,7 +124,7 @@ async function PostView({
         ) : (
           <ul className="list rounded-box bg-base-200">
             {post.replies.map((reply) => (
-              <li key={reply.id} className="list-row">
+              <li key={reply.id} className="list-row py-6!">
                 <div className="col-span-full flex w-full items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium">{reply.author.name}</p>

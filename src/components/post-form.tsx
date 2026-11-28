@@ -134,7 +134,7 @@ function PostField({
   );
 }
 
-export function PostFormSkeleton() {
+export function PostFormSkeleton({ image = false }: { image?: boolean }) {
   return (
     <div
       className="flex flex-col gap-6"
@@ -151,6 +151,16 @@ export function PostFormSkeleton() {
           <div className="skeleton h-10 w-full" />
         </div>
       </div>
+      {image ? (
+        <div className="card w-full bg-base-200">
+          <div className="card-body gap-3">
+            <div className="skeleton h-8 w-40" />
+            <div className="skeleton h-40 w-full" />
+            <div className="skeleton h-12 w-full" />
+            <div className="skeleton h-10 w-full" />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

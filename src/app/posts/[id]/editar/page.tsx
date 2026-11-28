@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PostImageForm } from "@/components/post-image-form";
 import { PostForm, PostFormSkeleton } from "@/components/post-form";
-import { getPost, isApiError, type PostDetail } from "@/libs/api";
+import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
 import { authHref } from "@/libs/paths";
 import { parsePostId } from "@/libs/params";
 import { getSession, redirectUnlessAuthenticated } from "@/libs/session";
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function EditPostPage(props: PageProps<"/posts/[id]/editar">) {
   return (
-    <Suspense fallback={<PostFormSkeleton />}>
+    <Suspense fallback={<PostFormSkeleton image />}>
       <EditPost params={props.params} />
     </Suspense>
   );
@@ -71,6 +72,7 @@ async function EditPost({
         title={post.title}
         content={post.content}
       />
+      <PostImageForm postId={post.id} imageUrl={assetUrl(post.imageUrl)} />
     </div>
   );
 }

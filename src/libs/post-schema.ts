@@ -24,6 +24,11 @@ export type PostFormState = {
   values?: Partial<Record<PostField, string>>;
 };
 
+export type PostImageState = {
+  message?: string;
+  imageUrl?: string;
+};
+
 export type DeletePostState = {
   message?: string;
 };

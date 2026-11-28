@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  assetUrl,
   createPost,
   deletePost,
   isApiError,
   likePost,
   unlikePost,
   updatePost,
+  updatePostImage,
   type ApiErrorDetail,
 } from "@/libs/api";
 import { authHref } from "@/libs/paths";
@@ -19,10 +21,13 @@ import {
   type LikePostState,
   type PostField,
   type PostFormState,
+  type PostImageState,
 } from "@/libs/post-schema";
 import { getSession, redirectUnlessAuthenticated } from "@/libs/session";
 
 const FIELDS = new Set<PostField>(["title", "content"]);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export async function createPostAction(
   _state: PostFormState,
@@ -99,6 +104,65 @@ export async function updatePostAction(
   revalidatePath("/");
   revalidatePath(`/posts/${postId}`);
   redirect(`/posts/${postId}`);
+}
+
+export async function updatePostImageAction(
+  state: PostImageState,
+  formData: FormData,
+): Promise<PostImageState> {
+  const postId = readPostId(formData);
+  if (postId === null) {
+    return keepImage(state, {
+      message: "Não foi possível enviar a imagem.",
+    });
+  }
+
+  const next = `/posts/${postId}/editar`;
+  let session;
+  try {
+    session = await getSession();
+  } catch {
+    return keepImage(state, {
+      message: "O serviço está indisponível. Tente de novo.",
+    });
+  }
+
+  redirectUnlessAuthenticated(session, next);
+
+  const image = readImage(formData);
+  if (image === "missing") {
+    return keepImage(state, { message: "Escolha uma imagem para enviar." });
+  }
+  if (image === "too-large") {
+    return keepImage(state, {
+      message: "A imagem deve ter no máximo 5 MB.",
+    });
+  }
+  if (image === "invalid") {
+    return keepImage(state, {
+      message: "Use uma imagem JPEG, PNG ou WebP.",
+    });
+  }
+
+  try {
+    const post = await updatePostImage(postId, image);
+    revalidatePath("/");
+    revalidatePath(`/posts/${postId}`);
+    revalidatePath(next);
+    const uploaded = assetUrl(post.imageUrl);
+    if (!uploaded) {
+      return keepImage(state, {
+        message: "A imagem foi enviada, mas não pôde ser exibida.",
+      });
+    }
+    return { imageUrl: uploaded };
+  } catch (error) {
+    const failure = mapImageError(error);
+    if (failure === "unauthenticated") {
+      redirect(authHref("/login", next));
+    }
+    return keepImage(state, failure);
+  }
 }
 
 export async function deletePostAction(
@@ -204,6 +268,73 @@ function readPostId(formData: FormData): number | null {
 
 function textValue(value: FormDataEntryValue | null): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function keepImage(
+  state: PostImageState,
+  next: PostImageState,
+): PostImageState {
+  return { ...next, imageUrl: state.imageUrl };
+}
+
+function readImage(
+  formData: FormData,
+): File | "missing" | "too-large" | "invalid" {
+  const value = formData.get("image");
+  if (!(value instanceof File) || value.name === "" || value.size === 0) {
+    return "missing";
+  }
+  if (value.size > MAX_IMAGE_BYTES) return "too-large";
+  if (!isAllowedImage(value)) return "invalid";
+  return value;
+}
+
+function isAllowedImage(file: File): boolean {
+  if (IMAGE_TYPES.has(file.type)) return true;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  return (
+    extension === "jpg" ||
+    extension === "jpeg" ||
+    extension === "png" ||
+    extension === "webp"
+  );
+}
+
+function mapImageError(error: unknown): PostImageState | "unauthenticated" {
+  if (!isApiError(error)) {
+    return { message: "Não foi possível enviar a imagem." };
+  }
+
+  if (error.status === 401) return "unauthenticated";
+  if (error.status === 403) {
+    return { message: "Você só pode alterar a imagem dos seus posts." };
+  }
+  if (error.status === 404) return { message: "Esse post não existe mais." };
+
+  if (error.status === 400) {
+    return { message: imageErrorMessage(error.message) };
+  }
+
+  if (error.status === 0 || error.status >= 500) {
+    return { message: "O serviço está indisponível. Tente de novo." };
+  }
+
+  return { message: "Não foi possível enviar a imagem." };
+}
+
+function imageErrorMessage(message: string): string {
+  switch (message) {
+    case "Image is required":
+      return "Escolha uma imagem para enviar.";
+    case "Unexpected file field":
+      return "Envie apenas um arquivo de imagem.";
+    case "File too large":
+      return "A imagem deve ter no máximo 5 MB.";
+    case "Invalid image":
+      return "Use uma imagem JPEG, PNG ou WebP.";
+    default:
+      return "Não foi possível enviar a imagem. Tente de novo.";
+  }
 }
 
 function readIntent(formData: FormData): "like" | "unlike" | null {
