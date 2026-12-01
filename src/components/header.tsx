@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { logout } from "@/app/actions/logout";
+import { CheckoutButton } from "@/components/checkout-button";
 import { DiscardStaleSession } from "@/components/discard-stale-session";
+import { PremiumBadge } from "@/components/premium-badge";
 import { dailyInitialsColor, givenName, nameInitials } from "@/libs/format";
 import { getSession } from "@/libs/session";
 
@@ -38,7 +40,9 @@ async function HeaderActions() {
     const session = await getSession();
 
     if (session.status === "authenticated") {
-      return <MemberLinks name={session.user.name} />;
+      return (
+        <MemberLinks name={session.user.name} premium={session.user.premium} />
+      );
     }
 
     return (
@@ -52,9 +56,17 @@ async function HeaderActions() {
   }
 }
 
-function MemberLinks({ name }: { name?: string }) {
+function MemberLinks({
+  name,
+  premium,
+}: {
+  name?: string;
+  premium?: boolean;
+}) {
   return (
     <>
+      {premium === false ? <CheckoutButton /> : null}
+      {premium === true ? <PremiumBadge /> : null}
       <Link href="/posts/novo" className="btn">
         Criar post
       </Link>
