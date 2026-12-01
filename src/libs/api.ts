@@ -74,6 +74,7 @@ export type LoginRequest = {
 export type CreatePostRequest = {
   title: string;
   content: string;
+  premium?: boolean;
 };
 
 export type UpdatePostRequest =
@@ -89,6 +90,7 @@ export type AuthUser = {
   name: string;
   email: string;
   avatarUrl: string | null;
+  premium: boolean;
 };
 
 export type AuthSession = {
@@ -101,6 +103,7 @@ export type Me = {
   name: string;
   email: string;
   avatarUrl: string | null;
+  premium: boolean;
   createdAt: string;
 };
 
@@ -114,6 +117,7 @@ export type PostSummary = {
   title: string;
   content: string;
   imageUrl: string | null;
+  premium: boolean;
   createdAt: string;
   author: Author;
   likesCount: number;
@@ -146,6 +150,10 @@ export type PostList = {
 
 export type LikesCount = {
   likes: number;
+};
+
+export type CheckoutSession = {
+  url: string;
 };
 
 export type UploadFolder = "posts" | "avatars";
@@ -381,7 +389,7 @@ export const listPosts = cache(async function listPosts(
       url: "/api/posts",
       params: page === undefined ? undefined : { page },
     },
-    "none",
+    "optional",
   );
 });
 
@@ -465,6 +473,13 @@ export async function deleteReply(id: number, replyId: number): Promise<void> {
 export const getMe = cache(async function getMe(): Promise<Me> {
   return send<Me>({ method: "GET", url: "/api/me" }, "required");
 });
+
+export async function createCheckout(): Promise<CheckoutSession> {
+  return send<CheckoutSession>(
+    { method: "POST", url: "/api/me/checkout" },
+    "required",
+  );
+}
 
 export async function updateAvatar(image: Blob): Promise<Me> {
   return send<Me>(
