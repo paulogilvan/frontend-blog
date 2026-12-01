@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getPost, isApiError, listPosts, type Reply } from "@/libs/api";
 import { parsePage } from "@/libs/params";
+import { DiscardStaleSession } from "@/components/discard-stale-session";
 import { Pagination } from "@/components/pagination";
 import { PostCard } from "@/components/post-card";
 
@@ -50,6 +51,7 @@ export async function PostList({
     );
   } catch (error) {
     if (isApiError(error) && error.status === 400) return <InvalidPage />;
+    if (isApiError(error) && error.status === 401) return <StaleSession />;
 
     return (
       <div role="alert" className="alert alert-error">
@@ -68,6 +70,17 @@ async function loadReplies(id: number, repliesCount: number): Promise<Reply[]> {
   } catch {
     return [];
   }
+}
+
+function StaleSession() {
+  return (
+    <>
+      <DiscardStaleSession />
+      <div role="status" className="alert">
+        <span>Atualizando a sessão...</span>
+      </div>
+    </>
+  );
 }
 
 function InvalidPage() {
