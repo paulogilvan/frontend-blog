@@ -32,7 +32,7 @@ async function NewPost() {
       <Link href="/" className="btn w-fit">
         Voltar
       </Link>
-      <PostForm mode="create" />
+      <PostForm mode="create" canCreatePremium={session.user.premium} />
     </div>
   );
 }

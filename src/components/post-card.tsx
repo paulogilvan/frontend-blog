@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PremiumBadge } from "@/components/premium-badge";
 import { assetUrl, type PostSummary, type Reply } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 
@@ -18,6 +19,7 @@ export function PostCard({
           <Link href={`/posts/${post.id}`} className="link link-hover">
             {post.title}
           </Link>
+          {post.premium ? <PremiumBadge small /> : null}
         </h2>
         <p className="grow-0 text-sm text-base-content/70">
           {post.author.name}

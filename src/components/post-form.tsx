@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { createPostAction, updatePostAction } from "@/app/actions/posts";
+import { PremiumBadge } from "@/components/premium-badge";
 import type { PostField, PostFormState } from "@/libs/post-schema";
 
 const initialState: PostFormState = {};
@@ -11,11 +12,15 @@ export function PostForm({
   postId,
   title = "",
   content = "",
+  canCreatePremium = false,
+  premium = false,
 }: {
   mode: "create" | "edit";
   postId?: number;
   title?: string;
   content?: string;
+  canCreatePremium?: boolean;
+  premium?: boolean;
 }) {
   const submit = mode === "create" ? createPostAction : updatePostAction;
   const [state, action, pending] = useActionState(submit, initialState);
@@ -52,6 +57,7 @@ export function PostForm({
             name="title"
             value={titleValue}
             errors={state.errors?.title}
+            mark={mode === "edit" && premium ? <PremiumBadge small /> : null}
           />
           <PostField
             label="Conteúdo"
@@ -60,6 +66,17 @@ export function PostForm({
             errors={state.errors?.content}
             multiline
           />
+          {mode === "create" && canCreatePremium ? (
+            <label className="label cursor-pointer justify-start gap-3">
+              <input
+                type="checkbox"
+                name="premium"
+                value="true"
+                className="checkbox"
+              />
+              <span>Post premium</span>
+            </label>
+          ) : null}
         </fieldset>
         <button type="submit" className="btn w-full" disabled={pending}>
           {pending ? (
@@ -78,12 +95,14 @@ function PostField({
   value,
   errors,
   multiline = false,
+  mark = null,
 }: {
   label: string;
   name: PostField;
   value: string;
   errors?: string[];
   multiline?: boolean;
+  mark?: ReactNode;
 }) {
   const errorId = `${name}-error`;
   const invalid = Boolean(errors && errors.length > 0);
@@ -91,9 +110,12 @@ function PostField({
 
   return (
     <div className="flex flex-col">
-      <label className="label" htmlFor={name}>
-        {label}
-      </label>
+      <div className="flex items-center gap-2">
+        <label className="label" htmlFor={name}>
+          {label}
+        </label>
+        {mark}
+      </div>
       {multiline ? (
         <textarea
           key={`${name}:${value}`}

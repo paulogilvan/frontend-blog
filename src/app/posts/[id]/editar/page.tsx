@@ -71,6 +71,7 @@ async function EditPost({
         postId={post.id}
         title={post.title}
         content={post.content}
+        premium={post.premium}
       />
       <PostImageForm postId={post.id} imageUrl={assetUrl(post.imageUrl)} />
     </div>

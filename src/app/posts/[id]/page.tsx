@@ -5,6 +5,7 @@ import { DeletePostButton } from "@/components/delete-post-button";
 import { DeleteReplyButton } from "@/components/delete-reply-button";
 import { LikeButton } from "@/components/like-button";
 import { ReplyForm } from "@/components/reply-form";
+import { PremiumBadge } from "@/components/premium-badge";
 import { assetUrl, getPost, isApiError, type PostDetail } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 import { parsePostId } from "@/libs/params";
@@ -63,7 +64,10 @@ async function PostView({
   return (
     <article className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="text-3xl font-semibold">{post.title}</h1>
+        <h1 className="flex flex-wrap items-center gap-2 text-3xl font-semibold">
+          {post.title}
+          {post.premium ? <PremiumBadge small /> : null}
+        </h1>
         {owner ? (
           <div className="flex shrink-0 flex-wrap gap-2">
             <Link href={`/posts/${post.id}/editar`} className="btn">

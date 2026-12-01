@@ -47,12 +47,22 @@ export async function createPostAction(
   if (!loaded.ok) return loaded.state;
   redirectUnlessAuthenticated(loaded.session, "/posts/novo");
 
+  const premium =
+    formData.get("premium") === "true" && loaded.session.user.premium;
+
   let postId: number;
   try {
-    const post = await createPost(parsed.data);
+    const post = await createPost(
+      premium ? { ...parsed.data, premium: true } : parsed.data,
+    );
     postId = post.id;
   } catch (error) {
-    const failure = mapPostError(error, "Não foi possível publicar o post.");
+    const failure = mapPostError(
+      error,
+      premium
+        ? "Só usuários premium podem publicar um post premium."
+        : "Não foi possível publicar o post.",
+    );
     if (failure === "unauthenticated") {
       redirect(authHref("/login", "/posts/novo"));
     }
