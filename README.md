@@ -4,6 +4,8 @@ Frontend do blog. Lista posts, mostra cada um com respostas e, para quem está l
 
 A interface fala com uma API separada. O contrato está em [`docs/openapi.yaml`](docs/openapi.yaml).
 
+![Página inicial do blog no modo escuro, com a lista de posts](docs/images/pagina-inicial.png)
+
 ## Requisitos
 
 - Node.js
