@@ -28,8 +28,8 @@ async function NewPost() {
   redirectUnlessAuthenticated(session, "/posts/novo");
 
   return (
-    <div className="flex flex-col gap-6">
-      <Link href="/" className="btn w-fit">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href="/" className="btn btn-ghost -ml-4 w-fit">
         Voltar
       </Link>
       <PostForm mode="create" canCreatePremium={session.user.premium} />
@@ -39,8 +39,8 @@ async function NewPost() {
 
 function RequestError({ message }: { message: string }) {
   return (
-    <div className="flex flex-col gap-6">
-      <Link href="/" className="btn w-fit">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href="/" className="btn btn-ghost -ml-4 w-fit">
         Voltar
       </Link>
       <div role="alert" className="alert alert-error">

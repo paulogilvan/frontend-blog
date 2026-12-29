@@ -43,6 +43,14 @@ export async function createPostAction(
     return { errors: parsed.error.flatten().fieldErrors, values };
   }
 
+  const image = readImage(formData);
+  if (image === "too-large") {
+    return { message: "A imagem deve ter no máximo 5 MB.", values };
+  }
+  if (image === "invalid") {
+    return { message: "Use uma imagem JPEG, PNG ou WebP.", values };
+  }
+
   const loaded = await readSession(values);
   if (!loaded.ok) return loaded.state;
   redirectUnlessAuthenticated(loaded.session, "/posts/novo");
@@ -69,9 +77,21 @@ export async function createPostAction(
     return { ...failure, values };
   }
 
+  // O post já existe: se só a imagem falhar, a pessoa tenta de novo na edição.
+  let imageFailed = false;
+  if (image !== "missing") {
+    try {
+      await updatePostImage(postId, image);
+    } catch {
+      imageFailed = true;
+    }
+  }
+
   revalidatePath("/");
   revalidatePath(`/posts/${postId}`);
-  redirect(`/posts/${postId}`);
+  redirect(
+    imageFailed ? `/posts/${postId}/editar?imagem=erro` : `/posts/${postId}`,
+  );
 }
 
 export async function updatePostAction(

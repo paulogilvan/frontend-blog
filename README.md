@@ -39,15 +39,15 @@ BACKEND_URL=http://localhost:3333
 |---------|-------------|-----------|
 | `/` | Todos | Lista os posts que a pessoa pode ver, com paginação em `?page=` |
 | `/posts/[id]` | Quem pode ver o post | Mostra o post, a imagem e as respostas |
-| `/posts/novo` | Logado | Publica um post com título e conteúdo |
+| `/posts/novo` | Logado | Publica um post com título, conteúdo e imagem opcional |
 | `/posts/[id]/editar` | Dono do post | Edita título e conteúdo e envia a imagem |
 | `/premium/sucesso` | Quem volta do pagamento | Avisa que o pagamento está em análise |
 | `/login` | Visitante | Entra na conta |
 | `/cadastro` | Visitante | Cria a conta e entra |
 
-Na página do post, quem está logado curte e responde. O dono edita e apaga o post. O autor de uma resposta apaga a própria resposta. A imagem do post entra só na edição: JPEG, PNG ou WebP, até 5 MB. Enviar de novo substitui a anterior.
+Na página do post, quem está logado curte e responde. O dono edita e apaga o post. O autor de uma resposta apaga a própria resposta. A imagem do post pode ser enviada na criação ou na edição: JPEG, PNG ou WebP, até 5 MB. Enviar de novo substitui a anterior.
 
-O cabeçalho mostra **Login** e **Cadastro** para quem está de fora. Para quem entrou, mostra **Criar post**, **Sair** e o primeiro nome. Quem ainda não é premium também vê **Seja premium**. Quem já é vê um badge **Premium** no lugar desse botão.
+O cabeçalho mostra **Login** e **Cadastro** para quem está de fora. Para quem entrou, mostra **Criar post** e o avatar com o primeiro nome, que abre um menu com **Sair**. No celular, o premium também fica nesse menu. Quem ainda não é premium também vê **Seja premium**. Quem já é vê um badge **Premium** no lugar desse botão.
 
 ## Premium
 

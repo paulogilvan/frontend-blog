@@ -68,7 +68,7 @@ export function ReplyForm({
       </fieldset>
       <button
         type="submit"
-        className="btn w-fit"
+        className="btn btn-primary w-fit"
         disabled={disabled || pending}
       >
         {pending ? (

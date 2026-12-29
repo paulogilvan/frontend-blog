@@ -29,7 +29,7 @@ export function DeletePostButton({
     <>
       <button
         type="button"
-        className="btn"
+        className="btn btn-error btn-outline"
         onClick={() => dialogRef.current?.showModal()}
       >
         Apagar

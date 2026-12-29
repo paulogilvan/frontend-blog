@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getPost, isApiError, listPosts, type Reply } from "@/libs/api";
+import { isApiError, listPosts } from "@/libs/api";
 import { parsePage } from "@/libs/params";
 import { DiscardStaleSession } from "@/components/discard-stale-session";
 import { Pagination } from "@/components/pagination";
@@ -26,23 +26,16 @@ export async function PostList({
       );
     }
 
-    const cards = await Promise.all(
-      data.map(async (post) => ({
-        post,
-        replies: await loadReplies(post.id, post.repliesCount),
-      })),
-    );
-
     return (
       <div className="flex flex-col gap-6">
-        {cards.length === 0 ? (
+        {data.length === 0 ? (
           <div role="status" className="alert">
             <span>Não há posts nesta página.</span>
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
-            {cards.map(({ post, replies }) => (
-              <PostCard key={post.id} post={post} replies={replies} />
+          <div className="flex flex-col gap-6">
+            {data.map((post) => (
+              <PostCard key={post.id} post={post} />
             ))}
           </div>
         )}
@@ -58,17 +51,6 @@ export async function PostList({
         <span>Não foi possível carregar os posts.</span>
       </div>
     );
-  }
-}
-
-async function loadReplies(id: number, repliesCount: number): Promise<Reply[]> {
-  if (repliesCount === 0) return [];
-
-  try {
-    const detail = await getPost(id);
-    return detail.replies;
-  } catch {
-    return [];
   }
 }
 
@@ -97,12 +79,12 @@ function InvalidPage() {
 export function PostListSkeleton() {
   return (
     <div
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-6"
       aria-busy="true"
       aria-label="Carregando posts"
     >
       {Array.from({ length: 3 }, (_, index) => (
-        <div key={index} className="card bg-base-200">
+        <div key={index} className="card border border-base-300 bg-base-100">
           <div className="card-body gap-3">
             <div className="skeleton h-7 w-2/3" />
             <div className="skeleton h-4 w-1/3" />

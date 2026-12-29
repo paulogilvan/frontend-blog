@@ -34,23 +34,9 @@ const INITIALS_COLORS = [
   "bg-success text-success-content",
 ] as const;
 
-/** Cor do círculo das iniciais. Muda a cada dia no fuso de Brasília. */
-export function dailyInitialsColor(now = new Date()): (typeof INITIALS_COLORS)[number] {
-  const [year, month, day] = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(now)
-    .split("-")
-    .map(Number);
-
-  const dayOfYear = Math.floor(
-    (Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 0)) / 86_400_000,
-  );
-
-  return INITIALS_COLORS[dayOfYear % INITIALS_COLORS.length];
+/** Cor do círculo das iniciais. A mesma pessoa tem sempre a mesma cor. */
+export function initialsColor(id: number): (typeof INITIALS_COLORS)[number] {
+  return INITIALS_COLORS[Math.abs(id) % INITIALS_COLORS.length];
 }
 
 export function countLabel(

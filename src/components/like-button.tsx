@@ -56,8 +56,9 @@ export function LikeButton({
         />
         <button
           type="submit"
-          className={optimistic.liked ? "btn btn-active" : "btn"}
+          className={optimistic.liked ? "btn btn-error btn-soft" : "btn"}
           aria-pressed={optimistic.liked}
+          aria-label={`Curtir, ${countLabel(optimistic.likes, "curtida", "curtidas")}`}
           disabled={pending}
         >
           {pending ? (
@@ -65,10 +66,7 @@ export function LikeButton({
           ) : (
             <HeartIcon filled={optimistic.liked} />
           )}
-          {optimistic.liked ? "Descurtir" : "Curtir"}
-          <span className="badge">
-            {countLabel(optimistic.likes, "curtida", "curtidas")}
-          </span>
+          {optimistic.likes}
         </button>
       </form>
       {state.message ? (

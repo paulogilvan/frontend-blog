@@ -94,7 +94,7 @@ export function PostImageForm({
             JPEG, PNG ou WebP, até 5 MB.
           </p>
         </fieldset>
-        <button type="submit" className="btn w-full" disabled={pending}>
+        <button type="submit" className="btn btn-primary btn-outline w-full sm:w-fit" disabled={pending}>
           {pending ? (
             <span className="loading loading-spinner" aria-hidden="true" />
           ) : null}

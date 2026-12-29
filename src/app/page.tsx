@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function Home(props: PageProps<"/">) {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold">Posts</h1>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <h1 className="text-4xl font-bold tracking-tight">Posts</h1>
       <Suspense fallback={<PostListSkeleton />}>
         <PostList searchParams={props.searchParams} />
       </Suspense>
