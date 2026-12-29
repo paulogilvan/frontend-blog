@@ -1,22 +1,24 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { logout } from "@/app/actions/logout";
+import { Avatar } from "@/components/avatar";
 import { CheckoutButton } from "@/components/checkout-button";
 import { DiscardStaleSession } from "@/components/discard-stale-session";
 import { PremiumBadge } from "@/components/premium-badge";
-import { dailyInitialsColor, givenName, nameInitials } from "@/libs/format";
+import type { Me } from "@/libs/api";
+import { givenName } from "@/libs/format";
 import { getSession } from "@/libs/session";
 
 export function Header() {
   return (
-    <header className="bg-base-200">
+    <header className="border-b border-base-300 bg-base-100">
       <div className="navbar mx-auto w-full max-w-5xl px-4 sm:px-6">
         <div className="navbar-start w-auto">
-          <Link href="/" className="text-xl font-semibold">
+          <Link href="/" className="text-xl font-bold tracking-tight text-primary">
             Blog Fullstack
           </Link>
         </div>
-        <div className="navbar-end w-auto flex-1 flex-wrap items-center justify-end gap-2">
+        <div className="navbar-end w-auto flex-1 items-center justify-end gap-2">
           <Suspense fallback={<HeaderActionsFallback />}>
             <HeaderActions />
           </Suspense>
@@ -41,7 +43,7 @@ async function HeaderActions() {
 
     if (session.status === "authenticated") {
       return (
-        <MemberLinks name={session.user.name} premium={session.user.premium} />
+        <MemberLinks user={session.user} />
       );
     }
 
@@ -56,52 +58,81 @@ async function HeaderActions() {
   }
 }
 
-function MemberLinks({
-  name,
-  premium,
-}: {
-  name?: string;
-  premium?: boolean;
-}) {
+function MemberLinks({ user }: { user?: Me }) {
+  const premium = user?.premium;
+
   return (
     <>
-      {premium === false ? <CheckoutButton /> : null}
-      {premium === true ? <PremiumBadge /> : null}
-      <Link href="/posts/novo" className="btn">
+      {premium === false ? (
+        <div className="hidden sm:block">
+          <CheckoutButton />
+        </div>
+      ) : null}
+      {premium === true ? (
+        <span className="hidden sm:inline-flex">
+          <PremiumBadge />
+        </span>
+      ) : null}
+      <Link href="/posts/novo" className="btn btn-primary">
         Criar post
       </Link>
-      <form action={logout}>
-        <button type="submit" className="btn">
-          Sair
-        </button>
-      </form>
-      {name ? <UserBadge name={name} /> : null}
+      <UserMenu user={user} />
     </>
   );
 }
 
-function UserBadge({ name }: { name: string }) {
+function UserMenu({ user }: { user?: Me }) {
   return (
-    <div className="flex items-center gap-2 rounded-full bg-base-100 py-1 pr-3 pl-1 text-base-content">
-      <div className="avatar avatar-placeholder">
-        <div
-          className={`mask mask-circle h-8 w-8 text-sm font-semibold ${dailyInitialsColor()}`}
-        >
-          <span>{nameInitials(name)}</span>
-        </div>
+    <>
+      <button
+        type="button"
+        className="btn btn-ghost px-1 sm:pr-3"
+        popoverTarget="user-menu"
+        style={{ anchorName: "--user-menu" }}
+        aria-label={user ? `Abrir menu de ${givenName(user.name)}` : "Abrir menu"}
+      >
+        {user ? (
+          <>
+            <Avatar id={user.id} name={user.name} />
+            <span className="hidden sm:inline">{givenName(user.name)}</span>
+          </>
+        ) : (
+          "Menu"
+        )}
+      </button>
+      <div
+        id="user-menu"
+        popover="auto"
+        className="dropdown dropdown-end mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+        style={{ positionAnchor: "--user-menu" }}
+      >
+        {user?.premium === false ? (
+          <div className="sm:hidden">
+            <CheckoutButton className="btn btn-warning mb-1 w-full" />
+          </div>
+        ) : null}
+        {user?.premium === true ? (
+          <div className="px-4 py-2 sm:hidden">
+            <PremiumBadge />
+          </div>
+        ) : null}
+        <form action={logout}>
+          <button type="submit" className="btn btn-ghost w-full justify-start">
+            Sair
+          </button>
+        </form>
       </div>
-      <span className="text-sm font-medium">{givenName(name)}</span>
-    </div>
+    </>
   );
 }
 
 function GuestLinks() {
   return (
     <>
-      <Link href="/login" className="btn">
+      <Link href="/login" className="btn btn-ghost">
         Login
       </Link>
-      <Link href="/cadastro" className="btn">
+      <Link href="/cadastro" className="btn btn-primary">
         Cadastro
       </Link>
     </>

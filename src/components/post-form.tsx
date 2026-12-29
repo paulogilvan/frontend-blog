@@ -66,6 +66,24 @@ export function PostForm({
             errors={state.errors?.content}
             multiline
           />
+          {mode === "create" ? (
+            <div className="flex flex-col">
+              <label className="label" htmlFor="image">
+                Imagem (opcional)
+              </label>
+              <input
+                id="image"
+                name="image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                aria-describedby="image-hint"
+                className="file-input w-full"
+              />
+              <p id="image-hint" className="label">
+                JPEG, PNG ou WebP, até 5 MB.
+              </p>
+            </div>
+          ) : null}
           {mode === "create" && canCreatePremium ? (
             <label className="label cursor-pointer justify-start gap-3">
               <input
@@ -78,7 +96,7 @@ export function PostForm({
             </label>
           ) : null}
         </fieldset>
-        <button type="submit" className="btn w-full" disabled={pending}>
+        <button type="submit" className="btn btn-primary w-full sm:w-fit" disabled={pending}>
           {pending ? (
             <span className="loading loading-spinner" aria-hidden="true" />
           ) : null}

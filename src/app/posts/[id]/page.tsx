@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { Avatar } from "@/components/avatar";
 import { DeletePostButton } from "@/components/delete-post-button";
 import { DeleteReplyButton } from "@/components/delete-reply-button";
 import { LikeButton } from "@/components/like-button";
@@ -25,8 +26,8 @@ export async function generateMetadata(
 
 export default function PostPage(props: PageProps<"/posts/[id]">) {
   return (
-    <div className="flex flex-col gap-6">
-      <Link href="/" className="btn w-fit">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href="/" className="btn btn-ghost -ml-4 w-fit">
         Voltar
       </Link>
       <Suspense fallback={<PostSkeleton />}>
@@ -64,7 +65,7 @@ async function PostView({
   return (
     <article className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="flex flex-wrap items-center gap-2 text-3xl font-semibold">
+        <h1 className="flex flex-wrap items-center gap-2 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
           {post.title}
           {post.premium ? <PremiumBadge small /> : null}
         </h1>
@@ -77,19 +78,22 @@ async function PostView({
           </div>
         ) : null}
       </div>
-      <p className="text-sm text-base-content/70">
-        {post.author.name}
-        <span aria-hidden="true"> · </span>
-        <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
-      </p>
+      <div className="flex items-center gap-2 text-sm text-base-content/70">
+        <Avatar id={post.author.id} name={post.author.name} />
+        <p>
+          {post.author.name}
+          <span aria-hidden="true"> · </span>
+          <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
+        </p>
+      </div>
       {image ? (
         <img
           src={image}
           alt=""
-          className="h-auto max-h-96 w-auto max-w-full self-center rounded-box object-contain"
+          className="aspect-video w-full rounded-box object-cover"
         />
       ) : null}
-      <div className="whitespace-pre-wrap break-words leading-relaxed">
+      <div className="whitespace-pre-wrap break-words text-lg leading-relaxed">
         {post.content}
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-2">
@@ -130,14 +134,17 @@ async function PostView({
             {post.replies.map((reply) => (
               <li key={reply.id} className="list-row py-6!">
                 <div className="col-span-full flex w-full items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{reply.author.name}</p>
-                    <time
-                      dateTime={reply.createdAt}
-                      className="text-sm text-base-content/60"
-                    >
-                      {formatDateTime(reply.createdAt)}
-                    </time>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar id={reply.author.id} name={reply.author.name} />
+                    <div className="min-w-0">
+                      <p className="font-medium">{reply.author.name}</p>
+                      <time
+                        dateTime={reply.createdAt}
+                        className="text-sm text-base-content/60"
+                      >
+                        {formatDateTime(reply.createdAt)}
+                      </time>
+                    </div>
                   </div>
                   {viewerId === reply.author.id ? (
                     <DeleteReplyButton

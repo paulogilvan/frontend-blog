@@ -16,15 +16,17 @@ export const metadata: Metadata = {
 export default function EditPostPage(props: PageProps<"/posts/[id]/editar">) {
   return (
     <Suspense fallback={<PostFormSkeleton image />}>
-      <EditPost params={props.params} />
+      <EditPost params={props.params} searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
 async function EditPost({
   params,
+  searchParams,
 }: {
   params: PageProps<"/posts/[id]/editar">["params"];
+  searchParams: PageProps<"/posts/[id]/editar">["searchParams"];
 }) {
   const { id } = await params;
   const postId = parsePostId(id);
@@ -60,12 +62,21 @@ async function EditPost({
   }
 
   const post = loaded.post;
+  const imageFailed = (await searchParams).imagem === "erro";
 
   return (
-    <div className="flex flex-col gap-6">
-      <Link href={`/posts/${post.id}`} className="btn w-fit">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href={`/posts/${post.id}`} className="btn btn-ghost -ml-4 w-fit">
         Voltar
       </Link>
+      {imageFailed ? (
+        <div role="alert" className="alert alert-warning">
+          <span>
+            O post foi publicado, mas a imagem não foi enviada. Envie de novo
+            em “Imagem do post”.
+          </span>
+        </div>
+      ) : null}
       <PostForm
         mode="edit"
         postId={post.id}
@@ -106,8 +117,8 @@ async function loadOwnPost(
 
 function RequestError({ href, message }: { href: string; message: string }) {
   return (
-    <div className="flex flex-col gap-6">
-      <Link href={href} className="btn w-fit">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <Link href={href} className="btn btn-ghost -ml-4 w-fit">
         Voltar
       </Link>
       <div role="alert" className="alert alert-error">

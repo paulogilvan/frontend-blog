@@ -1,71 +1,46 @@
 import Link from "next/link";
+import { Avatar } from "@/components/avatar";
 import { PremiumBadge } from "@/components/premium-badge";
-import { assetUrl, type PostSummary, type Reply } from "@/libs/api";
+import { assetUrl, type PostSummary } from "@/libs/api";
 import { countLabel, formatDateTime } from "@/libs/format";
 
 export function PostCard({
   post,
-  replies,
 }: {
   post: PostSummary;
-  replies: Reply[];
 }) {
   const image = assetUrl(post.imageUrl);
 
   return (
-    <article className="card bg-base-200">
-      <div className="card-body">
-        <h2 className="card-title">
-          <Link href={`/posts/${post.id}`} className="link link-hover">
+    <article className="card relative overflow-hidden border border-base-300 bg-base-100 transition-colors focus-within:border-primary hover:border-primary">
+      {image ? (
+        <img
+          src={image}
+          alt=""
+          className="aspect-2/1 w-full object-cover"
+        />
+      ) : null}
+      <div className="card-body sm:p-8">
+        <h2 className="card-title text-xl font-bold tracking-tight sm:text-2xl">
+          <Link href={`/posts/${post.id}`} className="after:absolute after:inset-0">
             {post.title}
           </Link>
           {post.premium ? <PremiumBadge small /> : null}
         </h2>
-        <p className="grow-0 text-sm text-base-content/70">
-          {post.author.name}
-          <span aria-hidden="true"> · </span>
-          <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
-        </p>
-        {image ? (
-          <img
-            src={image}
-            alt=""
-            className="h-auto max-h-56 w-auto max-w-full self-center rounded-box object-contain"
-          />
-        ) : null}
-        <p className="line-clamp-3 grow-0 whitespace-pre-line text-base-content/80">
+        <div className="flex items-center gap-2 text-sm text-base-content/70">
+          <Avatar id={post.author.id} name={post.author.name} />
+          <p>
+            {post.author.name}
+            <span aria-hidden="true"> · </span>
+            <time dateTime={post.createdAt}>{formatDateTime(post.createdAt)}</time>
+          </p>
+        </div>
+        <p className="line-clamp-3 grow-0 text-base leading-relaxed text-base-content/80">
           {post.content}
         </p>
-        {replies.length > 0 ? (
-          <section className="flex flex-col gap-3">
-            <h3 className="text-lg font-semibold">Respostas</h3>
-            <ul className="list rounded-box bg-base-100">
-              {replies.map((reply) => (
-                <li key={reply.id} className="list-row">
-                  <div>
-                    <p className="font-medium">{reply.author.name}</p>
-                    <time
-                      dateTime={reply.createdAt}
-                      className="text-sm text-base-content/60"
-                    >
-                      {formatDateTime(reply.createdAt)}
-                    </time>
-                  </div>
-                  <p className="list-col-wrap whitespace-pre-wrap break-words">
-                    {reply.content}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        <div className="card-actions">
-          <span className="badge badge-ghost">
-            {countLabel(post.likesCount, "curtida", "curtidas")}
-          </span>
-          <span className="badge badge-ghost">
-            {countLabel(post.repliesCount, "resposta", "respostas")}
-          </span>
+        <div className="mt-2 flex gap-4 text-sm text-base-content/70">
+          <span>{countLabel(post.likesCount, "curtida", "curtidas")}</span>
+          <span>{countLabel(post.repliesCount, "resposta", "respostas")}</span>
         </div>
       </div>
     </article>

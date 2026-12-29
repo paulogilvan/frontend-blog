@@ -76,7 +76,7 @@ function PageLink({
   return (
     <Link
       href={postsPageHref(page)}
-      className={current ? "join-item btn btn-active" : "join-item btn"}
+      className={current ? "join-item btn btn-primary" : "join-item btn"}
       aria-current={current ? "page" : undefined}
       aria-label={label}
     >

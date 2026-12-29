@@ -32,7 +32,7 @@ export function DeleteReplyButton({
     <>
       <button
         type="button"
-        className="btn btn-sm shrink-0"
+        className="btn btn-error btn-ghost btn-sm shrink-0"
         aria-label="Apagar sua resposta"
         onClick={() => dialogRef.current?.showModal()}
       >
